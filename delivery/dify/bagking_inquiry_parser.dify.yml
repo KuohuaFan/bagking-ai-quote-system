@@ -1,9 +1,9 @@
 app:
-  description: 袋子王 AI 詢價解析與計價工作流。輸入客戶口語詢價，輸出結構化 JSON 與 38% 毛利＋5% 稅的報價結果。
+  description: XXX AI 詢價解析與計價工作流。輸入客戶口語詢價，輸出結構化 JSON 與 38% 毛利＋5% 稅的報價結果。
   icon: shopping_bags
   icon_background: '#1E2A4A'
   mode: workflow
-  name: 袋子王-詢價解析與計價
+  name: XXX-詢價解析與計價
   use_icon_as_answer_icon: false
 kind: app
 version: 0.1.5
@@ -84,7 +84,7 @@ workflow:
         prompt_template:
         - role: system
           text: >-
-            你是「袋子王」包袋製造商的 AI 詢價解析助理。你的唯一任務，是把客戶的口語化詢價需求，解析成嚴格的結構化 JSON，供後端報價引擎使用。
+            你是「XXX」包袋製造商的 AI 詢價解析助理。你的唯一任務，是把客戶的口語化詢價需求，解析成嚴格的結構化 JSON，供後端報價引擎使用。
 
             # 解析規則
             1. item：對應到下列標準品項之一：環保購物袋、手提紙袋、保溫袋、後背包、束口袋、化妝包、筆袋、便當袋、購物推車袋、電腦包、酒袋、旅行收納袋、零錢包、托特包。客戶說「環保袋」對應「環保購物袋」；說「紙袋」對應「手提紙袋」。

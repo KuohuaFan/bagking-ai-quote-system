@@ -1,5 +1,5 @@
 {
-  "name": "袋子王-整合版 (LINE→Web系統API，單一資料來源)",
+  "name": "XXX-整合版 (LINE→Web系統API，單一資料來源)",
   "nodes": [
     {
       "parameters": {
@@ -137,5 +137,5 @@
   "staticData": null,
   "meta": { "templateCredsSetupCompleted": false },
   "pinData": {},
-  "tags": [{ "name": "袋子王" }, { "name": "報價系統" }, { "name": "整合版" }]
+  "tags": [{ "name": "XXX" }, { "name": "報價系統" }, { "name": "整合版" }]
 }

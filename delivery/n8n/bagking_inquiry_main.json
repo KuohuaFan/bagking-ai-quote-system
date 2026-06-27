@@ -1,5 +1,5 @@
 {
-  "name": "袋子王-詢價主流程 (LINE→Dify→計價→審核)",
+  "name": "XXX-詢價主流程 (LINE→Dify→計價→審核)",
   "nodes": [
     {
       "parameters": {
@@ -142,5 +142,5 @@
   "staticData": null,
   "meta": { "templateCredsSetupCompleted": false },
   "pinData": {},
-  "tags": [{ "name": "袋子王" }, { "name": "報價系統" }]
+  "tags": [{ "name": "XXX" }, { "name": "報價系統" }]
 }

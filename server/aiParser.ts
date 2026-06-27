@@ -30,7 +30,7 @@ export interface ParsedInquiry {
   confidence: number;
 }
 
-const SYSTEM_PROMPT = `你是「袋子王」包袋製造商的 AI 詢價解析助理。
+const SYSTEM_PROMPT = `你是「XXX」包袋製造商的 AI 詢價解析助理。
 你的唯一任務是把客戶的口語化詢價需求，解析成嚴格的結構化 JSON。
 
 規則：

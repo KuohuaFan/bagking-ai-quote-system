@@ -9,10 +9,12 @@ import { BRAND } from "@/lib/brand";
 import { formatDateTime, formatNTD, formatNumber, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
 import QuotationDocument from "@/components/QuotationDocument";
 import {
-  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   FileText,
+  Home,
   Loader2,
   Search,
   XCircle,
@@ -51,13 +53,38 @@ export default function Track() {
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white no-print">
-        <div className="container flex h-16 items-center justify-between">
-          <button
-            className="flex items-center gap-2 text-slate-600 hover:text-primary"
-            onClick={() => navigate("/")}
-          >
-            <ArrowLeft className="h-4 w-4" /> 回首頁
-          </button>
+        <div className="container flex h-16 items-center justify-between gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-slate-600 hover:text-primary"
+              onClick={() => navigate("/")}
+            >
+              <Home className="h-4 w-4 sm:mr-1" />
+              <span className="hidden sm:inline">回首頁</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-slate-600 hover:text-primary"
+              onClick={() => window.history.back()}
+              aria-label="上一頁"
+            >
+              <ChevronLeft className="h-4 w-4 sm:mr-1" />
+              <span className="hidden sm:inline">上一頁</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-slate-600 hover:text-primary"
+              onClick={() => window.history.forward()}
+              aria-label="下一頁"
+            >
+              <span className="hidden sm:inline">下一頁</span>
+              <ChevronRight className="h-4 w-4 sm:ml-1" />
+            </Button>
+          </div>
           <span className="font-serif-tc font-bold text-primary">{BRAND.companyName}</span>
         </div>
       </header>

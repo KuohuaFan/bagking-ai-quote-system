@@ -1,4 +1,4 @@
-# 袋子王 AI 報價系統 TODO
+# XXX AI 報價系統 TODO
 
 ## 資料庫與後端
 - [x] 資料庫 schema：成本資料表 (cost_items)、詢價/報價單表 (quotes)
@@ -38,13 +38,18 @@
 - [x] 打包交付物為 zip 並驗證格式
 
 ## 開源化與地端部署
-- [ ] 重構 AI 解析層為可插拔多供應商（manus / openai / ollama / rule）
-- [ ] 新增 llmProvider 抽象與環境變數 LLM_PROVIDER（預設 ollama）
-- [ ] 規則式（rule）零 LLM 備援解析
-- [ ] .env.example（含各供應商設定範例）
-- [ ] docker-compose（app + mysql + ollama）地端一鍵啟動
-- [ ] Dockerfile（多階段建置 Node）
-- [ ] MIT LICENSE
-- [ ] 開源 README（地端部署步驟、LLM 切換說明、架構圖）
-- [ ] 驗證 rule 與 ollama 模式可運作
-- [ ] 建立 GitHub public repo 並推送
+- [x] 重構 AI 解析層為可插拔多供應商（manus / openai / ollama / rule）
+- [x] 新增 llmProvider 抽象與環境變數 LLM_PROVIDER（預設 ollama）
+- [x] 規則式（rule）零 LLM 備援解析
+- [x] env 範例檔（env.example.txt，含各供應商設定範例）
+- [x] docker-compose（app + mysql + ollama）地端一鍵啟動
+- [x] Dockerfile（多階段建置 Node）
+- [x] MIT LICENSE
+- [x] 開源 README（地端部署步驟、LLM 切換說明、架構圖）＋英文版 README
+- [x] 驗證 rule 與 ollama 模式可運作（rule fallback 實測通過）
+- [x] 建立 GitHub public repo 並推送（KuohuaFan/bagking-ai-quote-system）
+- [x] GitHub Actions CI（型別檢查→測試→建置，已綠燈）
+
+## 介面調整（依使用者回饋）
+- [x] 品牌名稱由「XXX」改為 XXX（brand.ts 統一套用）
+- [x] 查詢報價進度頁新增「回首頁／上一頁／下一頁」導覽按鈕

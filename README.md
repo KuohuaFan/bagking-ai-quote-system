@@ -1,4 +1,4 @@
-# 袋子王 AI 報價系統（BagKing AI Quote System）
+# XXX AI 報價系統（XXX AI Quote System）
 
 [![CI](https://github.com/KuohuaFan/bagking-ai-quote-system/actions/workflows/ci.yml/badge.svg)](https://github.com/KuohuaFan/bagking-ai-quote-system/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
