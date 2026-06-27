@@ -1,0 +1,141 @@
+{
+  "name": "袋子王-整合版 (LINE→Web系統API，單一資料來源)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bagking-line-unified",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "u-webhook",
+      "name": "LINE Webhook(統一)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [120, 320],
+      "webhookId": "bagking-line-unified"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {}
+      },
+      "id": "u-200",
+      "name": "回覆 LINE 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [340, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 統一入口：同時處理 message（詢價）與 postback（審核）兩種事件\nconst body = $input.first().json.body || $input.first().json;\nconst events = body.events || [];\nconst out = [];\nfor (const ev of events) {\n  if (ev.type === 'message' && ev.message && ev.message.type === 'text') {\n    out.push({ json: { kind: 'inquiry', replyToken: ev.replyToken, userId: ev.source && ev.source.userId, rawInput: ev.message.text } });\n  } else if (ev.type === 'postback' && ev.postback && ev.postback.data) {\n    const p = new URLSearchParams(ev.postback.data);\n    out.push({ json: { kind: 'review', replyToken: ev.replyToken, userId: ev.source && ev.source.userId, action: p.get('action'), quoteId: p.get('quoteId'), quoteNo: p.get('quoteNo') } });\n  }\n}\nreturn out;"
+      },
+      "id": "u-extract",
+      "name": "解析事件",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [340, 240]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            { "conditions": { "options": { "caseSensitive": true, "typeValidation": "strict" }, "conditions": [ { "leftValue": "={{ $json.kind }}", "rightValue": "inquiry", "operator": { "type": "string", "operation": "equals" } } ], "combinator": "and" }, "outputKey": "inquiry" },
+            { "conditions": { "options": { "caseSensitive": true, "typeValidation": "strict" }, "conditions": [ { "leftValue": "={{ $json.kind }}", "rightValue": "review", "operator": { "type": "string", "operation": "equals" } } ], "combinator": "and" }, "outputKey": "review" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "u-switch",
+      "name": "事件分流",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [560, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBAPP_API_URL }}/api/trpc/quote.submit",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Content-Type", "value": "application/json" } ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"json\": {\n    \"rawInput\": {{ JSON.stringify($json.rawInput) }},\n    \"customerContact\": {{ JSON.stringify($json.userId) }}\n  }\n}",
+        "options": {}
+      },
+      "id": "u-submit",
+      "name": "呼叫 Web API 建立詢價",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [800, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 解析 tRPC 回傳（superjson 格式：result.data.json），取出單號與報價，組審核摘要\nconst src = $('解析事件').first().json;\nconst r = $input.first().json;\nlet data = {};\ntry { data = r.result.data.json || r.result.data || {}; } catch (e) { data = {}; }\nconst quoteNo = data.quoteNo || '';\nconst p = data.pricing || {};\nconst parsed = data.parsed || {};\nconst summary = `【新詢價待審核】\\n單號：${quoteNo}\\n品項：${parsed.item || ''}${parsed.material ? '（'+parsed.material+'）' : ''}\\n數量：${parsed.quantity || ''}\\n含稅單價：$${p.unitPriceInclTax}\\n含稅總計：$${p.totalInclTax}\\n原始需求：${src.rawInput}`;\nreturn [{ json: { quoteNo, replyToken: src.replyToken, customerUserId: src.userId, summary } }];"
+      },
+      "id": "u-build",
+      "name": "整理建立結果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1020, 140]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [ { "name": "Authorization", "value": "Bearer {{ $env.LINE_CHANNEL_ACCESS_TOKEN }}" }, { "name": "Content-Type", "value": "application/json" } ] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"replyToken\": \"{{ $json.replyToken }}\",\n  \"messages\": [ { \"type\": \"text\", \"text\": \"已收到您的詢價！單號：{{ $json.quoteNo }}，將由專人審核後回覆正式報價 🙏\" } ]\n}",
+        "options": {}
+      },
+      "id": "u-reply",
+      "name": "回覆客戶(收到)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1240, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [ { "name": "Authorization", "value": "Bearer {{ $env.LINE_CHANNEL_ACCESS_TOKEN }}" }, { "name": "Content-Type", "value": "application/json" } ] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"to\": \"{{ $env.ADMIN_LINE_USER_ID }}\",\n  \"messages\": [\n    { \"type\": \"text\", \"text\": {{ JSON.stringify($json.summary) }} },\n    { \"type\": \"text\", \"text\": \"請至管理後台審核此單，或於本對話回覆審核結果。後台：{{ $env.WEBAPP_API_URL }}/admin/pending\" }\n  ]\n}",
+        "options": {}
+      },
+      "id": "u-admin",
+      "name": "推播管理員(導向後台)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1240, 80]
+    }
+  ],
+  "connections": {
+    "LINE Webhook(統一)": {
+      "main": [[ { "node": "解析事件", "type": "main", "index": 0 }, { "node": "回覆 LINE 200", "type": "main", "index": 0 } ]]
+    },
+    "解析事件": { "main": [[ { "node": "事件分流", "type": "main", "index": 0 } ]] },
+    "事件分流": {
+      "main": [
+        [ { "node": "呼叫 Web API 建立詢價", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "呼叫 Web API 建立詢價": { "main": [[ { "node": "整理建立結果", "type": "main", "index": 0 } ]] },
+    "整理建立結果": {
+      "main": [[ { "node": "推播管理員(導向後台)", "type": "main", "index": 0 }, { "node": "回覆客戶(收到)", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "meta": { "templateCredsSetupCompleted": false },
+  "pinData": {},
+  "tags": [{ "name": "袋子王" }, { "name": "報價系統" }, { "name": "整合版" }]
+}

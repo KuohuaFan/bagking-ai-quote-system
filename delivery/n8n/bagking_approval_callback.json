@@ -1,0 +1,181 @@
+{
+  "name": "袋子王-審核回呼 (Approve→PDF→回傳客戶)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bagking-line-postback",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook2",
+      "name": "LINE Postback Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [120, 300],
+      "webhookId": "bagking-line-postback"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {}
+      },
+      "id": "node-200-2",
+      "name": "回覆 LINE 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [340, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 解析管理員 postback，並依 quoteNo 從 staticData 查回完整報價資料\nconst body = $input.first().json.body || $input.first().json;\nconst events = body.events || [];\nconst staticData = $getWorkflowStaticData('global');\nconst quotes = staticData.quotes || {};\nconst out = [];\nfor (const ev of events) {\n  if (ev.type === 'postback' && ev.postback && ev.postback.data) {\n    const params = new URLSearchParams(ev.postback.data);\n    const action = params.get('action');\n    const quoteNo = params.get('quoteNo');\n    const record = quotes[quoteNo] || null;\n    // 更新狀態\n    if (record) {\n      record.status = action === 'approve' ? 'approved' : 'rejected';\n      record.reviewedAt = new Date().toISOString();\n      quotes[quoteNo] = record;\n    }\n    out.push({\n      json: {\n        action,\n        quoteNo,\n        adminUserId: ev.source && ev.source.userId,\n        replyToken: ev.replyToken,\n        record,\n        customerUserId: record ? record.customerUserId : null,\n        quote: record ? record.quote : null,\n      },\n    });\n  }\n}\nstaticData.quotes = quotes;\nreturn out;"
+      },
+      "id": "node-parse-postback",
+      "name": "解析審核+查回報價",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [340, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "approve",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if",
+      "name": "是否核准?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [560, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "// === 以查回的真實報價明細組裝報價單 HTML ===\nconst j = $json;\nconst q = j.quote || {};\nconst quoteNo = j.quoteNo;\nif (!q || q.ok === false || Object.keys(q).length === 0) {\n  // 查無明細（例如 n8n 重啟導致 staticData 遺失）→ 提示改用 Web API 版本\n  return [{ json: { ...j, html: null, error: '查無報價明細，請改用 bagking_inquiry_via_webapi.json（以資料庫為單一來源）' } }];\n}\nconst rows = `<tr><td>${q.item}${q.material ? '（'+q.material+'）' : ''}</td><td>${q.quantity}</td><td>$${q.unitPriceInclTax}</td><td>$${q.totalInclTax}</td></tr>`;\nconst html = `<!DOCTYPE html><html lang=\"zh-Hant\"><head><meta charset=\"utf-8\">\n<style>body{font-family:'Noto Sans TC',sans-serif;color:#1f2a44;padding:40px;}\nh1{color:#1E2A4A;} .gold{color:#C8A24B;} table{width:100%;border-collapse:collapse;margin-top:20px;}\nth,td{border:1px solid #ddd;padding:10px;text-align:left;} th{background:#1E2A4A;color:#fff;}\n.total{font-size:22px;font-weight:bold;color:#1E2A4A;text-align:right;margin-top:16px;}</style></head>\n<body>\n<div style=\"display:flex;justify-content:space-between;align-items:center;\">\n  <h1>袋子王 <span class=\"gold\">報價單</span></h1>\n  <div>[ 公司 Logo 佔位 ]</div>\n</div>\n<p>報價單號：<b>${quoteNo}</b>　日期：${new Date().toLocaleDateString('zh-TW')}</p>\n<table><tr><th>品項</th><th>數量</th><th>含稅單價</th><th>含稅小計</th></tr>${rows}</table>\n<p class=\"total\">含稅總計：$${q.totalInclTax}</p>\n<p style=\"margin-top:30px;color:#888;font-size:12px;\">本報價單由袋子王 AI 報價系統自動產生。報價含 5% 營業稅，效期 14 天。折扣：${q.discountLabel || '—'}</p>\n</body></html>`;\nreturn [{ json: { ...j, html } }];"
+      },
+      "id": "node-make-html",
+      "name": "組裝報價單 HTML(真實明細)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 140]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.HTML2PDF_API_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{ $env.HTML2PDF_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"source\": {{ JSON.stringify($json.html) }},\n  \"landscape\": false,\n  \"format\": \"A4\"\n}",
+        "options": {}
+      },
+      "id": "node-html2pdf",
+      "name": "HTML 轉 PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 整理 PDF 服務回傳的下載連結（不同服務欄位不同，於此統一）\nconst prev = $('組裝報價單 HTML(真實明細)').first().json;\nconst resp = $input.first().json;\n// 常見：PDFShift 回傳 url 或 base64；Gotenberg 回傳二進位。請依您的服務調整下列取值。\nconst pdfUrl = resp.url || resp.pdfUrl || resp.data && resp.data.url || '';\nreturn [{ json: { ...prev, pdfUrl } }];"
+      },
+      "id": "node-pdf-url",
+      "name": "整理 PDF 連結",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1180, 140]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{ $env.LINE_CHANNEL_ACCESS_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"to\": \"{{ $json.customerUserId }}\",\n  \"messages\": [\n    { \"type\": \"text\", \"text\": \"您的報價單 {{ $json.quoteNo }} 已核准！含稅總計 ${{ $json.quote.totalInclTax }}。\" },\n    { \"type\": \"text\", \"text\": \"報價單 PDF 下載連結：{{ $json.pdfUrl }}\" }\n  ]\n}",
+        "options": {}
+      },
+      "id": "node-send-pdf",
+      "name": "回傳最初詢價客戶 PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1380, 140]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{ $env.LINE_CHANNEL_ACCESS_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"to\": \"{{ $json.customerUserId }}\",\n  \"messages\": [\n    { \"type\": \"text\", \"text\": \"很抱歉，您的詢價 {{ $json.quoteNo }} 經評估後暫時無法承接，歡迎調整需求後再次詢價，或直接與業務聯繫。\" }\n  ]\n}",
+        "options": {}
+      },
+      "id": "node-reject",
+      "name": "通知最初客戶(已拒絕)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 340]
+    }
+  ],
+  "connections": {
+    "LINE Postback Webhook": {
+      "main": [
+        [
+          { "node": "解析審核+查回報價", "type": "main", "index": 0 },
+          { "node": "回覆 LINE 200", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "解析審核+查回報價": {
+      "main": [[{ "node": "是否核准?", "type": "main", "index": 0 }]]
+    },
+    "是否核准?": {
+      "main": [
+        [{ "node": "組裝報價單 HTML(真實明細)", "type": "main", "index": 0 }],
+        [{ "node": "通知最初客戶(已拒絕)", "type": "main", "index": 0 }]
+      ]
+    },
+    "組裝報價單 HTML(真實明細)": {
+      "main": [[{ "node": "HTML 轉 PDF", "type": "main", "index": 0 }]]
+    },
+    "HTML 轉 PDF": {
+      "main": [[{ "node": "整理 PDF 連結", "type": "main", "index": 0 }]]
+    },
+    "整理 PDF 連結": {
+      "main": [[{ "node": "回傳最初詢價客戶 PDF", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "meta": { "templateCredsSetupCompleted": false },
+  "pinData": {},
+  "tags": [{ "name": "袋子王" }, { "name": "報價系統" }]
+}

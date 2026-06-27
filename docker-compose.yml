@@ -1,0 +1,66 @@
+# ===========================================================================
+# 袋子王 AI 報價系統 — 地端一鍵部署
+# 啟動： docker compose up -d
+# 首次啟動後需下載 Ollama 模型（見 README「地端部署」）
+# ===========================================================================
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: bagking
+      MYSQL_USER: bagking
+      MYSQL_PASSWORD: bagking
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # 若有 NVIDIA GPU，取消下方註解以啟用 GPU 加速
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: mysql://bagking:bagking@db:3306/bagking
+      JWT_SECRET: ${JWT_SECRET:-please-change-me-to-a-long-random-string}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_RULE_FALLBACK: ${LLM_RULE_FALLBACK:-true}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+
+volumes:
+  db_data:
+  ollama_data:

@@ -1,0 +1,269 @@
+app:
+  description: 袋子王 AI 詢價解析與計價工作流。輸入客戶口語詢價，輸出結構化 JSON 與 38% 毛利＋5% 稅的報價結果。
+  icon: shopping_bags
+  icon_background: '#1E2A4A'
+  mode: workflow
+  name: 袋子王-詢價解析與計價
+  use_icon_as_answer_icon: false
+kind: app
+version: 0.1.5
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+  graph:
+    edges:
+    - id: start-llm
+      source: start
+      target: llm_parse
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+    - id: llm-code
+      source: llm_parse
+      target: code_pricing
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+    - id: code-end
+      source: code_pricing
+      target: end
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+    nodes:
+    - id: start
+      type: custom
+      position:
+        x: 80
+        y: 280
+      data:
+        type: start
+        title: 開始
+        desc: 接收客戶口語詢價文字
+        variables:
+        - variable: raw_input
+          label: 客戶口語需求
+          type: paragraph
+          required: true
+          max_length: 1000
+        - variable: customer_name
+          label: 客戶名稱（選填）
+          type: text-input
+          required: false
+          max_length: 100
+    - id: llm_parse
+      type: custom
+      position:
+        x: 380
+        y: 280
+      data:
+        type: llm
+        title: AI 意圖解析
+        desc: 將口語需求解析為嚴格 JSON
+        model:
+          provider: openai
+          name: gpt-4o-mini
+          mode: chat
+          completion_params:
+            temperature: 0.1
+        prompt_template:
+        - role: system
+          text: >-
+            你是「袋子王」包袋製造商的 AI 詢價解析助理。你的唯一任務，是把客戶的口語化詢價需求，解析成嚴格的結構化 JSON，供後端報價引擎使用。
+
+            # 解析規則
+            1. item：對應到下列標準品項之一：環保購物袋、手提紙袋、保溫袋、後背包、束口袋、化妝包、筆袋、便當袋、購物推車袋、電腦包、酒袋、旅行收納袋、零錢包、托特包。客戶說「環保袋」對應「環保購物袋」；說「紙袋」對應「手提紙袋」。
+            2. material：提到材質就填入（不織布、棉布、帆布、銅版紙、牛皮紙、鋁箔內裡、EPE珍珠棉、牛津布、尼龍、滌綸、棉麻、PU皮革、潛水布、無紡布），否則空字串。
+            3. quantity：整數，中文數字轉阿拉伯數字（一千→1000）。無法判斷填 0。
+            4. specs：特殊需求字串陣列（印Logo、雙面印刷、加大尺寸、特殊顏色），沒有給 []。
+            5. needPrinting：提到印刷/印Logo/燙金等為 true，否則 false。
+            6. customerName：客戶自報公司或姓名就填入，否則空字串。
+            7. confidence：0~1 信心度。
+
+            # 輸出格式
+            只輸出一個 JSON 物件，不得包含任何說明文字或 Markdown。欄位順序：item, material, quantity, specs, needPrinting, customerName, confidence。
+
+            # 範例
+            輸入：我要訂製環保袋 1000 個，要印 Logo
+            輸出：{"item":"環保購物袋","material":"","quantity":1000,"specs":["印Logo"],"needPrinting":true,"customerName":"","confidence":0.9}
+        - role: user
+          text: '{{#start.raw_input#}}'
+        structured_output_enabled: true
+        structured_output:
+          schema:
+            type: object
+            properties:
+              item:
+                type: string
+              material:
+                type: string
+              quantity:
+                type: integer
+              specs:
+                type: array
+                items:
+                  type: string
+              needPrinting:
+                type: boolean
+              customerName:
+                type: string
+              confidence:
+                type: number
+            required:
+            - item
+            - material
+            - quantity
+            - specs
+            - needPrinting
+            - customerName
+            - confidence
+            additionalProperties: false
+        context:
+          enabled: false
+          variable_selector: []
+        vision:
+          enabled: false
+    - id: code_pricing
+      type: custom
+      position:
+        x: 680
+        y: 280
+      data:
+        type: code
+        title: Business Engine 計價
+        desc: 38% 毛利 / 5% 稅 / 數量級距折扣（模組化，預留階段二抽離為獨立 API）
+        code_language: python3
+        variables:
+        - variable: parsed
+          value_selector:
+          - llm_parse
+          - structured_output
+        outputs:
+          quote:
+            type: object
+        code: |
+          def main(parsed: dict) -> dict:
+              # === Business Engine 計價邏輯（與 Web 版 server/businessEngine.ts 完全一致）===
+              # 注意：MVP 階段成本以對照表內建；階段二可改為呼叫獨立報價引擎 API。
+              GROSS_MARGIN = 0.38
+              TAX_RATE = 0.05
+
+              # 內建成本對照表（品項+材質 -> [基礎成本, 印刷加工費, 起訂量]）
+              # 來源：historical_cost_data.csv，與 RAG 知識庫同步
+              COST_TABLE = {
+                  ("環保購物袋", "不織布"): [12, 2, 500],
+                  ("環保購物袋", "棉布"): [28, 3, 300],
+                  ("環保購物袋", "帆布"): [45, 4, 200],
+                  ("手提紙袋", "銅版紙"): [8, 1.5, 500],
+                  ("手提紙袋", "牛皮紙"): [6, 1.5, 500],
+                  ("保溫袋", "鋁箔內裡"): [55, 5, 200],
+                  ("保溫袋", "EPE珍珠棉"): [68, 5, 150],
+                  ("後背包", "牛津布"): [180, 12, 100],
+                  ("後背包", "尼龍"): [220, 15, 100],
+                  ("束口袋", "滌綸"): [18, 3, 300],
+                  ("束口袋", "棉麻"): [32, 4, 200],
+                  ("化妝包", "PU皮革"): [75, 6, 100],
+                  ("筆袋", "帆布"): [22, 3, 300],
+                  ("便當袋", "棉布"): [35, 4, 200],
+                  ("購物推車袋", "牛津布"): [150, 10, 80],
+                  ("電腦包", "潛水布"): [160, 12, 100],
+                  ("酒袋", "無紡布"): [15, 2.5, 500],
+                  ("旅行收納袋", "尼龍"): [48, 5, 150],
+                  ("零錢包", "帆布"): [16, 2, 300],
+                  ("托特包", "帆布"): [58, 5, 150],
+              }
+
+              def discount_factor(q):
+                  if q >= 3000: return 0.92, "3000 件以上 (8% off)"
+                  if q >= 1000: return 0.95, "1000-2999 件 (5% off)"
+                  if q >= 500:  return 0.97, "500-999 件 (3% off)"
+                  return 1.0, "未滿 500 件 (無折扣)"
+
+              def find_cost(item, material):
+                  # 完全比對
+                  if (item, material) in COST_TABLE:
+                      return COST_TABLE[(item, material)]
+                  # 同品項取基礎成本最低者
+                  same = [(k, v) for k, v in COST_TABLE.items() if k[0] == item]
+                  if same:
+                      best = min(same, key=lambda kv: kv[1][0])
+                      return best[1]
+                  return None
+
+              item = parsed.get("item", "")
+              material = parsed.get("material", "")
+              quantity = int(parsed.get("quantity", 0) or 0)
+              need_printing = bool(parsed.get("needPrinting", False))
+
+              cost = find_cost(item, material)
+              if cost is None or quantity <= 0:
+                  return {"quote": {
+                      "ok": False,
+                      "reason": "查無對應成本資料或數量不正確，請人工確認",
+                      "item": item, "material": material, "quantity": quantity,
+                  }}
+
+              base_cost, printing_cost, moq = cost
+              unit_cost = round(base_cost + (printing_cost if need_printing else 0), 2)
+              base_unit_excl = round(unit_cost / (1 - GROSS_MARGIN), 2)
+              factor, label = discount_factor(quantity)
+              unit_excl = round(base_unit_excl * factor, 2)
+              unit_incl = round(unit_excl * (1 + TAX_RATE), 2)
+              subtotal = round(unit_excl * quantity, 2)
+              tax = round(subtotal * TAX_RATE, 2)
+              total = round(subtotal + tax, 2)
+
+              return {"quote": {
+                  "ok": True,
+                  "item": item,
+                  "material": material,
+                  "quantity": quantity,
+                  "needPrinting": need_printing,
+                  "moq": moq,
+                  "below_moq": quantity < moq,
+                  "unitCost": unit_cost,
+                  "grossMargin": GROSS_MARGIN,
+                  "discountLabel": label,
+                  "unitPriceExclTax": unit_excl,
+                  "unitPriceInclTax": unit_incl,
+                  "subtotal": subtotal,
+                  "taxAmount": tax,
+                  "totalInclTax": total,
+              }}
+    - id: end
+      type: custom
+      position:
+        x: 980
+        y: 280
+      data:
+        type: end
+        title: 結束
+        desc: 輸出解析與報價結果
+        outputs:
+        - variable: parsed
+          value_selector:
+          - llm_parse
+          - structured_output
+        - variable: quote
+          value_selector:
+          - code_pricing
+          - quote
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.8

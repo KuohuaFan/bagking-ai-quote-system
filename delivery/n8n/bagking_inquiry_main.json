@@ -1,0 +1,146 @@
+{
+  "name": "袋子王-詢價主流程 (LINE→Dify→計價→審核)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bagking-line-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook",
+      "name": "LINE Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [120, 300],
+      "webhookId": "bagking-line-webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {}
+      },
+      "id": "node-webhook-200",
+      "name": "回覆 LINE 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [340, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 從 LINE webhook 取出第一則文字訊息事件\nconst body = $input.first().json.body || $input.first().json;\nconst events = body.events || [];\nconst out = [];\nfor (const ev of events) {\n  if (ev.type === 'message' && ev.message && ev.message.type === 'text') {\n    out.push({\n      json: {\n        replyToken: ev.replyToken,\n        userId: ev.source && ev.source.userId,\n        rawInput: ev.message.text,\n      },\n    });\n  }\n}\nreturn out;"
+      },
+      "id": "node-extract",
+      "name": "解析 LINE 訊息",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [340, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DIFY_API_URL }}/workflows/run",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{ $env.DIFY_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputs\": { \"raw_input\": \"{{ $json.rawInput }}\", \"customer_name\": \"\" },\n  \"response_mode\": \"blocking\",\n  \"user\": \"{{ $json.userId }}\"\n}",
+        "options": {}
+      },
+      "id": "node-dify",
+      "name": "呼叫 Dify 解析+計價",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [560, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 取出 Dify 工作流輸出（parsed + quote），產生單號，並把整筆報價持久化到 workflow staticData\nconst prev = $('解析 LINE 訊息').first().json;\nconst data = $input.first().json;\nconst outputs = (data.data && data.data.outputs) || data.outputs || {};\nconst parsed = outputs.parsed || {};\nconst quote = outputs.quote || {};\n\n// 產生詢價單號 BK-YYYYMMDD-HHMMSS\nconst d = new Date();\nconst pad = (n) => String(n).padStart(2, '0');\nconst quoteNo = `BK-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;\n\n// === 持久化：存到 workflow staticData，供審核回呼流程依 quoteNo 查回 ===\n// 註：staticData 為 MVP 暫存方案；正式環境建議改用資料庫或直接呼叫 Web 系統 API（見 bagking_inquiry_via_webapi.json）。\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.quotes) staticData.quotes = {};\nstaticData.quotes[quoteNo] = {\n  quoteNo,\n  customerUserId: prev.userId,   // 最初詢價客戶，核准時回傳給他\n  rawInput: prev.rawInput,\n  parsed,\n  quote,\n  status: 'pending',\n  createdAt: d.toISOString(),\n};\n\nconst summary = quote.ok\n  ? `【新詢價待審核】\\n單號：${quoteNo}\\n品項：${quote.item}${quote.material ? '（'+quote.material+'）' : ''}\\n數量：${quote.quantity}\\n含稅單價：$${quote.unitPriceInclTax}\\n含稅總計：$${quote.totalInclTax}\\n折扣：${quote.discountLabel}${quote.below_moq ? '\\n⚠ 低於起訂量 '+quote.moq : ''}\\n原始需求：${prev.rawInput}`\n  : `【詢價需人工確認】\\n單號：${quoteNo}\\n原因：${quote.reason || '解析失敗'}\\n原始需求：${prev.rawInput}`;\n\nreturn [{ json: { quoteNo, replyToken: prev.replyToken, userId: prev.userId, rawInput: prev.rawInput, parsed, quote, adminSummary: summary } }];"
+      },
+      "id": "node-build",
+      "name": "組裝報價摘要+持久化",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{ $env.LINE_CHANNEL_ACCESS_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"replyToken\": \"{{ $json.replyToken }}\",\n  \"messages\": [\n    { \"type\": \"text\", \"text\": \"已收到您的詢價！\\n單號：{{ $json.quoteNo }}\\n我們的 AI 已完成初步試算，將由專人審核後回覆正式報價，請稍候 🙏\" }\n  ]\n}",
+        "options": {}
+      },
+      "id": "node-reply-customer",
+      "name": "回覆客戶(收到通知)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{ $env.LINE_CHANNEL_ACCESS_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"to\": \"{{ $env.ADMIN_LINE_USER_ID }}\",\n  \"messages\": [\n    {\n      \"type\": \"text\",\n      \"text\": {{ JSON.stringify($json.adminSummary) }}\n    },\n    {\n      \"type\": \"template\",\n      \"altText\": \"報價審核：{{ $json.quoteNo }}\",\n      \"template\": {\n        \"type\": \"confirm\",\n        \"text\": \"是否核准報價 {{ $json.quoteNo }}？\",\n        \"actions\": [\n          { \"type\": \"postback\", \"label\": \"Approve 同意\", \"data\": \"action=approve&quoteNo={{ $json.quoteNo }}\", \"displayText\": \"核准 {{ $json.quoteNo }}\" },\n          { \"type\": \"postback\", \"label\": \"Reject 拒絕\", \"data\": \"action=reject&quoteNo={{ $json.quoteNo }}\", \"displayText\": \"拒絕 {{ $json.quoteNo }}\" }\n        ]\n      }\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "node-push-admin",
+      "name": "推播管理員(含審核按鈕)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 180]
+    }
+  ],
+  "connections": {
+    "LINE Webhook": {
+      "main": [
+        [
+          { "node": "解析 LINE 訊息", "type": "main", "index": 0 },
+          { "node": "回覆 LINE 200", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "解析 LINE 訊息": {
+      "main": [[{ "node": "呼叫 Dify 解析+計價", "type": "main", "index": 0 }]]
+    },
+    "呼叫 Dify 解析+計價": {
+      "main": [[{ "node": "組裝報價摘要+持久化", "type": "main", "index": 0 }]]
+    },
+    "組裝報價摘要+持久化": {
+      "main": [
+        [
+          { "node": "推播管理員(含審核按鈕)", "type": "main", "index": 0 },
+          { "node": "回覆客戶(收到通知)", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "meta": { "templateCredsSetupCompleted": false },
+  "pinData": {},
+  "tags": [{ "name": "袋子王" }, { "name": "報價系統" }]
+}

@@ -1,0 +1,42 @@
+CREATE TABLE `cost_items` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`itemName` varchar(128) NOT NULL,
+	`material` varchar(128) NOT NULL,
+	`baseCost` decimal(10,2) NOT NULL,
+	`printingCost` decimal(10,2) NOT NULL DEFAULT '0',
+	`moq` int NOT NULL DEFAULT 1,
+	`note` text,
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	CONSTRAINT `cost_items_id` PRIMARY KEY(`id`)
+);
+--> statement-breakpoint
+CREATE TABLE `quotes` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`quoteNo` varchar(32) NOT NULL,
+	`rawInput` text NOT NULL,
+	`customerName` varchar(128),
+	`customerContact` varchar(256),
+	`parsedItem` varchar(128),
+	`parsedMaterial` varchar(128),
+	`quantity` int,
+	`specs` json,
+	`needPrinting` int NOT NULL DEFAULT 0,
+	`matchedCostItemId` int,
+	`unitCost` decimal(10,2),
+	`unitPriceExclTax` decimal(10,2),
+	`unitPriceInclTax` decimal(10,2),
+	`discountFactor` decimal(5,3),
+	`subtotal` decimal(12,2),
+	`taxAmount` decimal(12,2),
+	`totalInclTax` decimal(12,2),
+	`pricingDetail` json,
+	`status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+	`reviewedBy` varchar(64),
+	`reviewNote` text,
+	`reviewedAt` timestamp,
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	CONSTRAINT `quotes_id` PRIMARY KEY(`id`),
+	CONSTRAINT `quotes_quoteNo_unique` UNIQUE(`quoteNo`)
+);
