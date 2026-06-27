@@ -1,5 +1,10 @@
 # 袋子王 AI 報價系統（BagKing AI Quote System）
 
+[![CI](https://github.com/KuohuaFan/bagking-ai-quote-system/actions/workflows/ci.yml/badge.svg)](https://github.com/KuohuaFan/bagking-ai-quote-system/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
+> English version: [README.en.md](./README.en.md)
+
 一套開源、可**完全地端部署**的包袋產品 AI 智慧詢報價系統。客戶以口語方式提出詢價需求，系統自動解析、依「38% 毛利 + 5% 營業稅 + 數量級距折扣」計價，經管理員審核後產出正式報價單。
 
 採三層解耦架構，AI 解析層**可插拔**，不被任何單一 LLM 綁死——可在地端開源模型（Ollama）、雲端 API（OpenAI 相容）、或純規則式之間自由切換。
@@ -74,7 +79,7 @@ AI 解析層（`server/aiParser.ts` + `server/llmProvider.ts`）與計價層（`
 
 ```bash
 # 1. 取得程式碼
-git clone https://github.com/<your-account>/bagking-ai-quote-system.git
+git clone https://github.com/KuohuaFan/bagking-ai-quote-system.git
 cd bagking-ai-quote-system
 
 # 2. 準備環境變數
